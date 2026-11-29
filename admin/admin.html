@@ -206,6 +206,8 @@ nav button:hover,nav button.active{color:#fff;border-bottom-color:var(--accent)}
     <button onclick="showTab('analytics')">📊 アナリティクス</button>
   </nav>
   <div class="header-right">
+    <button class="btn-preview" id="passkey-settings" onclick="location.href='/auth'">パスキー設定</button>
+    <button class="btn-preview" id="passkey-logout" hidden>ログアウト</button>
     <button class="btn-preview" onclick="window.open('http://localhost:1313','_blank')">▶ プレビュー</button>
   </div>
 </header>
@@ -1338,6 +1340,27 @@ async function saveSettings() {
     toast('❌ ' + json.error, '#e03a3a');
   }
 }
+
+fetch('/auth/status').then(response => response.json()).then(({stage, authenticated}) => {
+  if (stage === 'active') {
+    document.getElementById('passkey-settings').style.display = 'none';
+    const logout = document.getElementById('passkey-logout');
+    logout.hidden = !authenticated;
+    logout.addEventListener('click', async () => {
+      try {
+        const response = await fetch('/auth/logout', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: '{}',
+        });
+        if (!response.ok) throw new Error();
+        location.replace('/auth');
+      } catch {
+        toast('ログアウトできませんでした。もう一度お試しください。', '#e03a3a');
+      }
+    });
+  }
+}).catch(() => {});
 </script>
 </body>
 </html>

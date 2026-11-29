@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>パスキー — 甘栗大福 管理画面</title>
+<style>
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #21352d; background: #eef4f0; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+main { width: min(27rem, calc(100% - 5rem)); background: white; border: 1px solid #d2e0d8;
+  border-radius: 1.2rem; padding: 2rem; box-shadow: 0 12px 36px #233d2914; }
+h1 { font-size: 1.4rem; margin: 0 0 .7rem; }
+p { line-height: 1.65; }
+label { display: block; margin: 1.4rem 0 .35rem; }
+input { width: 100%; box-sizing: border-box; padding: .65rem; border: 1px solid #6d8175; border-radius: .4rem; }
+button { font: inherit; padding: .65rem 1rem; margin-top: .7rem; border: 0; border-radius: .4rem;
+  background: #175e49; color: white; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+a { color: #175e49; }
+#status { color: #96321f; }
+</style>
+<script src="/auth/client.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>甘栗大福 管理画面</h1>
+  <p id="instructions">パスキーの設定を確認しています。</p>
+  <form id="registration" hidden>
+    <label for="code">ターミナルに表示された設定コード</label>
+    <input id="code" type="password" required autocomplete="off" spellcheck="false" maxlength="80">
+    <button type="submit">パスキーを登録</button>
+  </form>
+  <button id="login" type="button" hidden>パスキーでログイン</button>
+  <p id="status" role="status"></p>
+  <p id="back" hidden><a href="/">記事一覧に戻る</a></p>
+</main>
+</body>
+</html>

@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
+from passkeys import AuthError, Passkeys, WebAuthnException
+
 BLOG_ROOT   = Path(__file__).parent.parent
 POSTS_DIR   = BLOG_ROOT / "content" / "posts"
 IMAGES_DIR  = BLOG_ROOT / "static" / "images" / "posts"
@@ -21,6 +23,8 @@ EVENTS_F    = BLOG_ROOT / "data" / "events.json"
 HUGO_TOML   = BLOG_ROOT / "hugo.toml"
 ADMIN_HTML  = Path(__file__).parent / "admin.html"
 PORT        = 8888
+ADMIN_ORIGIN = f"http://localhost:{PORT}"
+LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 JST         = timezone(timedelta(hours=9))
 
 # 月別集計のキャッシュ {(site, start, end): (取得時刻, データ)}
@@ -268,33 +272,136 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print(f"  {args[0]} {args[1]}")
 
-    def _json(self, data, code=200):
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+
+        hosts = self.headers.get_all("Host", [])
+        if len(hosts) != 1 or hosts[0] not in LOCAL_HOSTS:
+            self.send_error(403, "Local admin host required")
+            return False
+
+        origins = self.headers.get_all("Origin", [])
+        if origins and origins != [f"http://{hosts[0]}"]:
+            self.send_error(403, "Local admin origin required")
+            return False
+
+        # API requests from the admin page are same-origin. This also covers
+        # browser GET requests that do not carry an Origin header.
+        fetch_site = self.headers.get("Sec-Fetch-Site")
+        if urlparse(self.path).path.startswith("/api/") and fetch_site not in (
+            None, "none", "same-origin"
+        ):
+            self.send_error(403, "Same-origin admin request required")
+            return False
+
+        return True
+
+    def _json(self, data, code=200, cookie=None):
         body = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", len(body))
         self.end_headers()
         self.wfile.write(body)
 
-    def _html(self, body: bytes):
+    def _html(self, body: bytes, csp=None):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cache-Control", "no-store")
+        if csp is not None:
+            self.send_header("Content-Security-Policy", csp)
         self.send_header("Content-Length", len(body))
         self.end_headers()
         self.wfile.write(body)
 
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+    def _redirect(self, where):
+        self.send_response(303)
+        self.send_header("Location", where)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _authenticated(self):
+        return self.passkeys.authenticated(self.headers.get("Cookie", ""))
+
+    def _allow_admin(self, path):
+        if not self.passkeys.active or self._authenticated():
+            return True
+        if self.command == "GET" and path in {"/", "/admin"}:
+            self._redirect(f"{ADMIN_ORIGIN}/auth")
+        else:
+            self._json({"error": "パスキーでログインしてください。"}, 401)
+        return False
+
+    def _auth_get(self, path):
+        if self.headers["Host"] != f"localhost:{PORT}":
+            self._redirect(f"{ADMIN_ORIGIN}/auth")
+        elif path == "/auth":
+            self._html(
+                ADMIN_HTML.with_name("passkey.html").read_bytes(),
+                csp="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
+                    "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+            )
+        elif path == "/auth/client.js":
+            body = ADMIN_HTML.with_name("passkey.js").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", len(body))
+            self.end_headers()
+            self.wfile.write(body)
+        elif path == "/auth/status":
+            self._json({"stage": self.passkeys.stage, "authenticated": self._authenticated()})
+        else:
+            self._json({"error": "not found"}, 404)
+
+    def _auth_post(self, path):
+        if self.headers.get("Origin") != ADMIN_ORIGIN or self.headers["Host"] != f"localhost:{PORT}":
+            self._json({"error": "管理画面から操作してください。"}, 403)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 64 * 1024 or self.headers.get_content_type() != "application/json":
+                raise AuthError("無効な認証リクエストです。")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise AuthError("無効な認証リクエストです。")
+
+            if path == "/auth/register-options":
+                self._json(self.passkeys.register_options(data))
+            elif path == "/auth/register":
+                self.passkeys.register(data)
+                self._json({"ok": True})
+            elif path == "/auth/login-options":
+                self._json(self.passkeys.login_options())
+            elif path == "/auth/login":
+                self._json({"ok": True}, cookie=self.passkeys.login(data))
+            elif path == "/auth/logout":
+                self._json({"ok": True}, cookie=self.passkeys.logout(self.headers.get("Cookie", "")))
+            else:
+                self._json({"error": "not found"}, 404)
+        except AuthError as error:
+            self._json({"error": str(error)}, error.status)
+        except (WebAuthnException, ValueError, TypeError, KeyError):
+            self._json({"error": "パスキーを確認できませんでした。もう一度お試しください。"}, 400)
+        except OSError:
+            self._json({"error": "このMacにパスキーの設定を保存できませんでした。"}, 500)
 
     def do_GET(self):
         parsed = urlparse(self.path)
         path   = parsed.path
         qs     = parse_qs(parsed.query)
+        if path == "/auth" or path.startswith("/auth/"):
+            self._auth_get(path)
+            return
+        if not self._allow_admin(path):
+            return
 
         if path == "/" or path == "/admin":
             self._html(ADMIN_HTML.read_bytes())
@@ -489,6 +596,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = img_path.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", ct or "application/octet-stream")
+                self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", len(data))
                 self.end_headers()
                 self.wfile.write(data)
@@ -500,6 +608,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path   = parsed.path
+        if path.startswith("/auth/"):
+            self._auth_post(path)
+            return
+        if not self._allow_admin(path):
+            return
         length = int(self.headers.get("Content-Length", 0))
 
         if path == "/api/post":
@@ -593,5 +706,8 @@ if __name__ == "__main__":
     if not SETTINGS_F.exists():
         save_settings(DEFAULTS)
     print(f"\n🍡 甘栗大福 管理画面")
-    print(f"   http://localhost:{PORT}\n")
-    HTTPServer(("", PORT), Handler).serve_forever()
+    Handler.passkeys = Passkeys(ADMIN_ORIGIN)
+    print(f"   {ADMIN_ORIGIN}\n", flush=True)
+    if Handler.passkeys.setup_code:
+        print(f"   パスキー設定コード: {Handler.passkeys.setup_code}\n", flush=True)
+    HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
