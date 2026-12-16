@@ -20,7 +20,7 @@ cat > "$APP/Contents/MacOS/start" << SCRIPT
 osascript << APPLE
 tell application "Terminal"
   activate
-  do script "lsof -ti :8888 | xargs kill -9 2>/dev/null; lsof -ti :1313 | xargs kill -9 2>/dev/null; sleep 0.5; cd '$BLOG_DIR' && python3 admin/server.py & hugo server --disableFastRender"
+  do script "lsof -ti :8888 | xargs kill -9 2>/dev/null; lsof -ti :1313 | xargs kill -9 2>/dev/null; sleep 0.5; cd '$BLOG_DIR' && { python3 admin/server.py & HUGO_RESOURCEDIR='/Users/dai/AI/AI動作/amaguri-blog/resources' hugo server --disableFastRender --noBuildLock --cacheDir '/Users/dai/AI/AI動作/amaguri-blog/cache' --destination '/Users/dai/AI/AI動作/amaguri-blog/public'; }"
 end tell
 APPLE
 

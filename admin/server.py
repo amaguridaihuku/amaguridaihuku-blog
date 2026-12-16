@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
+import blog_backup
+
 from passkeys import AuthError, Passkeys, WebAuthnException
 
 BLOG_ROOT   = Path(__file__).parent.parent
@@ -129,6 +131,7 @@ def git_push_bg(commit_msg: str):
         _git_status = {"state": "error", "message": str(e)}
 
 def git_push(commit_msg: str):
+    blog_backup.request()
     threading.Thread(target=git_push_bg, args=(commit_msg,), daemon=True).start()
 
 # ── Frontmatter ──────────────────────────────────────────────────────────────
@@ -710,4 +713,5 @@ if __name__ == "__main__":
     print(f"   {ADMIN_ORIGIN}\n", flush=True)
     if Handler.passkeys.setup_code:
         print(f"   パスキー設定コード: {Handler.passkeys.setup_code}\n", flush=True)
+    blog_backup.start()
     HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
