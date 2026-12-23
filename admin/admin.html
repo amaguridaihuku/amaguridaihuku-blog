@@ -110,6 +110,14 @@ nav button:hover,nav button.active{color:#fff;border-bottom-color:var(--accent)}
 #md-editor{flex:1;width:100%;border:none;border-right:1px solid var(--border);padding:20px;font-size:13px;font-family:'Noto Sans JP',monospace;line-height:1.8;background:var(--bg);resize:none;outline:none;transition:background .15s}
 #md-editor.drag-over{background:var(--r);outline:2px dashed var(--accent);outline-offset:-4px}
 #md-preview{flex:1;padding:20px;overflow-y:auto;font-size:14px;line-height:1.9;background:#fff}
+
+#visual-panel{min-width:0;flex:1;display:flex;flex-direction:column;background:#e9eef1}
+#visual-panel[hidden]{display:none}
+.visual-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--border)}
+.visual-controls button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#visual-frame{display:block;flex:1;width:100%;min-height:400px;align-self:center;border:0;background:white}
+#visual-frame.visual-mobile{width:min(390px,100%);box-shadow:0 0 18px #101c2720}
+
 #md-preview img{max-width:100%}
 #md-preview h1,#md-preview h2,#md-preview h3{font-weight:900;margin:1.5em 0 .5em}
 #md-preview h2{border-left:3px solid var(--accent);padding-left:10px;font-size:17px}
@@ -319,11 +327,42 @@ nav button:hover,nav button.active{color:#fff;border-bottom-color:var(--accent)}
             <button class="md-view-btn active" id="view-edit" onclick="setView('edit')">編集</button>
             <button class="md-view-btn" id="view-split" onclick="setView('split')">分割</button>
             <button class="md-view-btn" id="view-preview" onclick="setView('preview')">プレビュー</button>
+            <button class="md-view-btn" id="view-visual" onclick="setView('visual')">見たまま編集</button>
           </div>
         </div>
         <div class="md-body">
           <textarea id="md-editor" placeholder="本文をここに書いてください（Markdown対応）&#10;&#10;## 見出し&#10;**太字** *斜体*" oninput="onEditorInput()" ondragover="onEditorDragOver(event)" ondragleave="onEditorDragLeave(event)" ondrop="onEditorDrop(event)"></textarea>
           <div id="md-preview" style="display:none"></div>
+          <section id="visual-panel" hidden>
+            <div class="visual-controls">
+              <button type="button" class="md-view-btn" id="visual-desktop" aria-pressed="true" onclick="setVisualWidth(false)">PC幅</button>
+              <button type="button" class="md-view-btn" id="visual-mobile" aria-pressed="false" onclick="setVisualWidth(true)">スマホ幅</button>
+              <button type="button" class="md-view-btn" onclick="addVisualParagraph()">＋ 段落</button>
+              <span>文章をクリックして編集、画像をクリックして差し替え</span>
+            </div>
+            <iframe id="visual-frame" sandbox="allow-same-origin" title="記事の見たまま編集" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;ja&quot;&gt;&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;meta name=&quot;referrer&quot; content=&quot;no-referrer&quot;&gt;
+&lt;meta http-equiv=&quot;Content-Security-Policy&quot; content=&quot;default-src &#x27;none&#x27;; img-src &#x27;self&#x27; https:; style-src &#x27;unsafe-inline&#x27; http://localhost:1313; form-action &#x27;none&#x27;; base-uri &#x27;none&#x27;&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;http://localhost:1313/css/main.css&quot;&gt;
+&lt;style&gt;
+body{margin:0;font-family:&quot;Noto Sans JP&quot;,system-ui,sans-serif}
+.visual-site-name{padding:14px 24px;border-bottom:1px solid #ddd;font-weight:900}
+.visual-page{max-width:850px}
+.visual-title-field{box-sizing:border-box;width:100%;border:0;border-bottom:1px dashed #a7bdbe;background:transparent;color:inherit;font-family:inherit;padding:4px 0}
+.visual-block{position:relative;padding:8px 0;margin-bottom:5px;border-bottom:1px dashed #dee8e8;overflow-wrap:anywhere}
+.visual-rendered{cursor:text;min-height:1.7em}
+.visual-rendered img[role=button]{cursor:pointer}
+.visual-action{font:inherit;font-size:11px;color:#126663;background:#f0f6f5;border:1px solid #b6cecd;padding:3px 8px;border-radius:4px;cursor:pointer}
+.visual-edit{margin:5px 0}
+.visual-field{display:block;box-sizing:border-box;width:100%;padding:10px;font:inherit;color:inherit;background:#f5faf9;border:1px solid #82aaa9;border-radius:4px;resize:vertical}
+.visual-rendered a{color:var(--accent);text-decoration:underline}
+&lt;/style&gt;
+&lt;body&gt;&lt;header class=&quot;visual-site-name&quot;&gt;甘栗大福&lt;/header&gt;
+&lt;main class=&quot;page visual-page&quot;&gt;&lt;article&gt;&lt;div class=&quot;single-header&quot;&gt;&lt;div class=&quot;single-meta&quot; id=&quot;visual-meta&quot;&gt;&lt;/div&gt;
+&lt;input id=&quot;visual-title&quot; class=&quot;single-title visual-title-field&quot; aria-label=&quot;記事タイトル&quot; placeholder=&quot;記事タイトル&quot;&gt;
+&lt;/div&gt;&lt;div id=&quot;visual-article-body&quot; class=&quot;single-body&quot;&gt;&lt;/div&gt;&lt;/article&gt;&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
+          </section>
         </div>
       </div>
     </div>
@@ -574,6 +613,7 @@ function fillEditor(p) {
   document.getElementById('md-editor').value      = p.body || '';
   document.getElementById('post-thumbnail').value = p.thumbnail || '';
   setThumbPreview(p.thumbnail || '');
+  if (currentView !== 'edit') setView(currentView);
 }
 
 function newPost() {
@@ -706,8 +746,13 @@ function setView(mode) {
   currentView = mode;
   const editor  = document.getElementById('md-editor');
   const preview = document.getElementById('md-preview');
-  ['edit','split','preview'].forEach(m => document.getElementById('view-'+m).classList.toggle('active', m===mode));
-  if (mode === 'edit') {
+  document.getElementById('visual-panel').hidden = mode !== 'visual';
+  ['edit','split','preview','visual'].forEach(m => document.getElementById('view-'+m).classList.toggle('active', m===mode));
+  if (mode === 'visual') {
+    editor.style.display = 'none';
+    preview.style.display = 'none';
+    renderVisualEditor();
+  } else if (mode === 'edit') {
     editor.style.display  = 'block'; editor.style.flex = '1';
     preview.style.display = 'none';
   } else if (mode === 'split') {
@@ -722,6 +767,7 @@ function setView(mode) {
 }
 
 function onEditorInput() {
+  if (currentView === 'visual') renderVisualEditor();
   if (currentView === 'split') {
     const editor  = document.getElementById('md-editor');
     const preview = document.getElementById('md-preview');
@@ -884,7 +930,6 @@ async function mdSlider() {
   const ta = document.getElementById('md-editor');
   ta.setRangeText(html, ta.selectionStart, ta.selectionStart, 'end');
   ta.focus(); onEditorInput();
-  initAdminSliders();
   toast(`✅ ${urls.length}枚をスライダーとして挿入しました`, '#2f9aa0');
 }
 
@@ -1361,6 +1406,228 @@ fetch('/auth/status').then(response => response.json()).then(({stage, authentica
     });
   }
 }).catch(() => {});
+// ── 見たまま編集 ──────────────────────────────────────────────────────
+const visualFrame = document.getElementById('visual-frame');
+const visualTitle = document.getElementById('post-title');
+const visualSource = document.getElementById('md-editor');
+let visualRevision = 0;
+let visualBlocks = [];
+
+function visualBlockRanges(source) {
+  const ranges = [];
+  let start = 0;
+  let position = 0;
+  let fence = '';
+  let divDepth = 0;
+
+  for (const line of source.match(/[^\n]*\n|[^\n]+$/g) || []) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (!fence && !divDepth && !line.trim()) {
+      if (position > start) ranges.push({start, end: position - (source[position - 1] === '\n' ? 1 : 0)});
+      start = position + line.length;
+    } else if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length
+          && line.trim() === marker[1]) fence = '';
+    } else if (!divDepth && marker) {
+      fence = marker[1];
+    } else {
+      for (const tag of line.matchAll(/<(\/?)(div)\b[^>]*>/gi)) {
+        divDepth = Math.max(0, divDepth + (tag[1] ? -1 : 1));
+      }
+    }
+    position += line.length;
+  }
+  if (position > start) ranges.push({start, end: position});
+  return ranges;
+}
+
+function visualSafeFragment(doc, markdown) {
+  const template = doc.createElement('template');
+  template.innerHTML = /^\s*<div\b[\s\S]*<\/div>\s*$/i.test(markdown)
+    ? markdown : simpleMarkdown(markdown);
+  const tags = new Set(['DIV','SPAN','P','H1','H2','H3','H4','H5','H6','STRONG','EM',
+    'A','IMG','HR','BR','UL','OL','LI','BLOCKQUOTE','PRE','CODE','FIGURE','FIGCAPTION','BUTTON']);
+  const fragment = doc.createDocumentFragment();
+  function copy(nodes, parent) {
+    for (const node of nodes) {
+      if (node.nodeType === 3) {
+        parent.append(doc.createTextNode(node.data));
+        continue;
+      }
+      if (!tags.has(node.tagName)) continue;
+      const el = doc.createElement(node.tagName.toLowerCase());
+      for (const attr of ['class','alt','title','width','height','aria-label']) {
+        if (node.hasAttribute(attr)) el.setAttribute(attr, node.getAttribute(attr));
+      }
+      if (node.tagName === 'IMG') {
+        try {
+          const url = new URL(node.getAttribute('src'), location.origin);
+          if (url.protocol === 'https:' || (url.origin === location.origin && url.pathname.startsWith('/images/'))) {
+            el.src = url.href;
+            el.dataset.source = node.getAttribute('src');
+          }
+        } catch {}
+      }
+      if (node.tagName === 'BUTTON') {
+        el.type = 'button';
+        el.disabled = true;
+      }
+      copy(node.childNodes, el);
+      parent.append(el);
+    }
+  }
+  copy(template.content.childNodes, fragment);
+  return fragment;
+}
+
+function replaceVisualRange(block, start, end, value) {
+  const shift = value.length - (end - start);
+  visualSource.setRangeText(value, start, end, 'end');
+  block.end += shift;
+  for (const other of visualBlocks) {
+    if (other === block || other.start < end) continue;
+    other.start += shift;
+    other.end += shift;
+  }
+}
+
+function paintVisualBlock(doc, panel, block) {
+  const raw = visualSource.value.slice(block.start, block.end);
+  const heading = raw.match(/^(#{1,6} +)([^\n]+)$/);
+  const plain = !raw.trim() || !/[<>`*_\[\]#!|]|^\s*(?:[-+]|\d+\.)\s/m.test(raw);
+  const prefix = heading ? heading[1] : '';
+  const rendered = doc.createElement('div');
+  rendered.className = 'visual-rendered';
+  rendered.append(visualSafeFragment(doc, raw || '本文を入力'));
+  const edit = doc.createElement('button');
+  edit.className = 'visual-action visual-edit';
+  edit.textContent = plain || heading ? '文章を編集' : 'ブロックを編集';
+  edit.type = 'button';
+  function editBlock() {
+    const field = doc.createElement('textarea');
+    field.className = 'visual-field';
+    field.value = raw.slice(prefix.length);
+    field.setAttribute('aria-label', edit.textContent);
+    field.rows = Math.max(2, field.value.split('\n').length + 1);
+    field.addEventListener('input', () => {
+      replaceVisualRange(block, block.start, block.end, prefix + field.value);
+    });
+    field.addEventListener('blur', () => paintVisualBlock(doc, panel, block), {once:true});
+    panel.replaceChildren(field);
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }
+  edit.addEventListener('click', editBlock);
+  rendered.addEventListener('click', event => {
+    if (!event.target.closest('img, button')) editBlock();
+  });
+
+  // Replace only the source URL for the selected occurrence, including inside a gallery.
+  const imageSources = [...raw.matchAll(/!\[[^\]\n]*\]\(\s*<?([^\s)>]+)|<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi)]
+    .map(match => {
+      const url = match[1] || match[2];
+      return {url, offset: match.index + match[0].lastIndexOf(url)};
+    });
+  for (const track of rendered.querySelectorAll('.ms-track')) {
+    for (const [selector, direction] of [['.ms-prev', -1], ['.ms-next', 1]]) {
+      const button = track.parentElement.querySelector(selector);
+      if (!button) continue;
+      button.disabled = false;
+      button.addEventListener('click', () => track.scrollBy({left: direction * track.clientWidth, behavior:'smooth'}));
+    }
+  }
+  for (const image of rendered.querySelectorAll('img[data-source]')) {
+    const index = imageSources.findIndex(entry => entry.url === image.dataset.source);
+    if (index < 0) continue;
+    const [source] = imageSources.splice(index, 1);
+    image.tabIndex = 0;
+    image.setAttribute('role', 'button');
+    image.setAttribute('aria-label', '画像を差し替え');
+    image.title = 'クリックして画像を差し替え';
+    image.addEventListener('click', async () => {
+      const revision = visualRevision;
+      const url = await pickFromFolder(false);
+      if (!url || revision !== visualRevision
+          || visualSource.value.slice(block.start, block.end) !== raw) return;
+      const start = block.start + source.offset;
+      replaceVisualRange(block, start, start + source.url.length, url);
+      paintVisualBlock(doc, panel, block);
+    });
+    image.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        image.click();
+      }
+    });
+  }
+  panel.replaceChildren(rendered, edit);
+}
+
+function renderVisualEditor() {
+  const doc = visualFrame.contentDocument;
+  const body = doc?.getElementById('visual-article-body');
+  if (!body) return;
+  visualRevision++;
+  bindVisualFrame(doc);
+  doc.getElementById('visual-title').value = visualTitle.value;
+  doc.getElementById('visual-meta').textContent = [
+    document.getElementById('post-date').value.slice(0, 10).replaceAll('-', '.'),
+    document.getElementById('post-cat').value,
+  ].filter(Boolean).join('　');
+  visualBlocks = visualBlockRanges(visualSource.value);
+  if (!visualBlocks.length) visualBlocks.push({start:visualSource.value.length, end:visualSource.value.length});
+  body.replaceChildren();
+  for (const block of visualBlocks) {
+    const panel = doc.createElement('section');
+    panel.className = 'visual-block';
+    body.append(panel);
+    paintVisualBlock(doc, panel, block);
+  }
+  visualSource.setSelectionRange(visualSource.value.length, visualSource.value.length);
+}
+
+function bindVisualFrame(doc) {
+  const title = doc?.getElementById('visual-title');
+  if (!title || title.dataset.bound) return;
+  title.dataset.bound = 'true';
+  title.addEventListener('input', () => { visualTitle.value = title.value; });
+  doc.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      savePost();
+    }
+  });
+}
+
+visualFrame.addEventListener('load', () => {
+  if (currentView === 'visual') renderVisualEditor();
+});
+
+function setVisualWidth(mobile) {
+  visualFrame.classList.toggle('visual-mobile', mobile);
+  document.getElementById('visual-desktop').setAttribute('aria-pressed', String(!mobile));
+  document.getElementById('visual-mobile').setAttribute('aria-pressed', String(mobile));
+}
+
+function addVisualParagraph() {
+  const existing = visualSource.value;
+  const separator = !existing.trim() || existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+  const placeholder = '新しい段落';
+  visualSource.value += separator + placeholder;
+  renderVisualEditor();
+  visualFrame.contentDocument.querySelector('.visual-block:last-child .visual-edit')?.click();
+  visualFrame.contentDocument.querySelector('.visual-block:last-child textarea')?.select();
+}
+
+visualTitle.addEventListener('input', () => {
+  const title = visualFrame.contentDocument?.getElementById('visual-title');
+  if (currentView === 'visual' && title) title.value = visualTitle.value;
+});
+for (const id of ['post-date','post-cat']) {
+  document.getElementById(id).addEventListener('change', () => {
+    if (currentView === 'visual') renderVisualEditor();
+  });
+}
 </script>
 </body>
 </html>
