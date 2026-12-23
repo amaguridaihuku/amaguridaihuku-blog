@@ -1441,6 +1441,24 @@ function visualBlockRanges(source) {
   return ranges;
 }
 
+function previewLinkUrl(href) {
+  if (!href || !href.trim()) return null;
+  try {
+    const url = new URL(href, settings.baseURL || 'https://amaguridaihuku.com/');
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+document.getElementById('md-preview').addEventListener('click', event => {
+  const link = event.target.closest('a[href]');
+  if (!link) return;
+  event.preventDefault();
+  const url = previewLinkUrl(link.getAttribute('href'));
+  if (url) window.open(url, '_blank', 'noopener,noreferrer');
+});
+
 function visualSafeFragment(doc, markdown) {
   const template = doc.createElement('template');
   template.innerHTML = /^\s*<div\b[\s\S]*<\/div>\s*$/i.test(markdown)
@@ -1458,6 +1476,18 @@ function visualSafeFragment(doc, markdown) {
       const el = doc.createElement(node.tagName.toLowerCase());
       for (const attr of ['class','alt','title','width','height','aria-label']) {
         if (node.hasAttribute(attr)) el.setAttribute(attr, node.getAttribute(attr));
+      }
+      if (node.tagName === 'A') {
+        const url = previewLinkUrl(node.getAttribute('href'));
+        if (url) {
+          el.href = url;
+          el.target = '_blank';
+          el.rel = 'noopener noreferrer';
+          el.addEventListener('click', event => {
+            event.preventDefault();
+            window.open(url, '_blank', 'noopener,noreferrer');
+          });
+        }
       }
       if (node.tagName === 'IMG') {
         try {
@@ -1519,7 +1549,7 @@ function paintVisualBlock(doc, panel, block) {
   }
   edit.addEventListener('click', editBlock);
   rendered.addEventListener('click', event => {
-    if (!event.target.closest('img, button')) editBlock();
+    if (!event.target.closest('img, button, a[href]')) editBlock();
   });
 
   // Replace only the source URL for the selected occurrence, including inside a gallery.
